@@ -33,18 +33,19 @@ jobs:
           gradle-version: '8.9'
 
       - name: Diagnose Android Manifest
-  run: |
-    echo "===== MANIFEST CONTENT ====="
-    cat -n app/src/main/AndroidManifest.xml
-    echo "===== XML VALIDATION ====="
-    python3 -c "import xml.etree.ElementTree as ET; ET.parse('app/src/main/AndroidManifest.xml'); print('XML IS VALID')"
+        run: |
+          echo "===== MANIFEST CONTENT ====="
+          cat -n app/src/main/AndroidManifest.xml
+          echo "===== XML VALIDATION ====="
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('app/src/main/AndroidManifest.xml'); print('XML IS VALID')"
 
       - name: Build APK
-         run: gradle --no-daemon assembleDebug --stacktrace
+        run: gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Stencil-Studio-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 14
