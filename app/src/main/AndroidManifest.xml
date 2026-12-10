@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -20,6 +21,10 @@
         android:allowBackup="true"
         android:label="Stencil Studio"
         android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".AIStudioActivity"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"
