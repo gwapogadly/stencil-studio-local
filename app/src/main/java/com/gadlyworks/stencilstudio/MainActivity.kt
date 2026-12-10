@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
     private val history = mutableListOf<EditState>()
     private var historyIndex = -1
-    private val maxHistory = 25
+    private val maxHistory = 8
 
     private val executor = Executors.newSingleThreadExecutor()
 
