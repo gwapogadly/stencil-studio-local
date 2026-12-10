@@ -1,3 +1,4 @@
+
 name: Build Stencil Studio APK
 
 on:
@@ -31,8 +32,33 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Download MobileSAM models
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MODEL_DIR="app/src/main/assets/ai"
+          mkdir -p "$MODEL_DIR"
+
+          curl -fL --retry 3 \
+            "https://huggingface.co/t9749/mobilesam-onnx/resolve/main/mobile_sam_image_encoder.onnx" \
+            -o "$MODEL_DIR/mobile_sam_image_encoder.onnx"
+
+          curl -fL --retry 3 \
+            "https://huggingface.co/t9749/mobilesam-onnx/resolve/main/sam_mask_decoder_single.onnx" \
+            -o "$MODEL_DIR/sam_mask_decoder_single.onnx"
+
+          echo "Checking model integrity..."
+
+          echo "580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749  $MODEL_DIR/mobile_sam_image_encoder.onnx" | sha256sum --check -
+
+          echo "93915fc7c993ab9d59ab8c9ccd3bce37f7509c81ab4150a74abd4d2abbd8570d  $MODEL_DIR/sam_mask_decoder_single.onnx" | sha256sum --check -
+
+          echo "MobileSAM models downloaded and verified."
+          ls -lh "$MODEL_DIR"
+
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
