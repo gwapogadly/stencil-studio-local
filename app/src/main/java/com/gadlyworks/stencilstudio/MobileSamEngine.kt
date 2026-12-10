@@ -116,10 +116,9 @@ class MobileSamEngine(context: Context) {
             "Invalid selection rectangle"
         }
 
-        val scale = minOf(
-            1024f / source.width,
-            1024f / source.height,
-            1f
+        val scale = 1024f / maxOf(
+             source.width,
+             source.height
         )
 
         val resizedWidth = (source.width * scale)
