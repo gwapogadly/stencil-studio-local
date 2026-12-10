@@ -32,12 +32,6 @@ class MainActivity : Activity() {
     private lateinit var emptyState: TextView
     private lateinit var status: TextView
 
-    private lateinit var lineValue: TextView
-    private lateinit var contrastValue: TextView
-    private lateinit var detailValue: TextView
-    private lateinit var shadingValue: TextView
-    private lateinit var smoothingValue: TextView
-
     private lateinit var lineSlider: SeekBar
     private lateinit var contrastSlider: SeekBar
     private lateinit var detailSlider: SeekBar
@@ -45,11 +39,31 @@ class MainActivity : Activity() {
     private lateinit var smoothingSlider: SeekBar
 
     private var original: Bitmap? = null
+    private var workingSource: Bitmap? = null
     private var result: Bitmap? = null
     private var printer: BluetoothDevice? = null
 
     private var currentMode = StencilProcessor.Mode.LINE
     private var selectedColor = Color.BLACK
+    private var processing = false
+    private var screen = "HOME"
+    private var processingVersion = 0
+
+    private data class EditState(
+        val source: Bitmap,
+        val result: Bitmap,
+        val mode: StencilProcessor.Mode,
+        val line: Int,
+        val contrast: Int,
+        val detail: Int,
+        val shading: Int,
+        val smoothing: Int,
+        val color: Int
+    )
+
+    private val history = mutableListOf<EditState>()
+    private var historyIndex = -1
+    private val maxHistory = 25
 
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -67,7 +81,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildInterface()
+        showHomeScreen()
     }
 
     private fun dp(value: Int): Int =
@@ -83,7 +97,92 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildInterface() {
+    // ----------------------------------------------------
+    // HOME SCREEN
+    // ----------------------------------------------------
+
+    private fun showHomeScreen() {
+        screen = "HOME"
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(28), dp(24), dp(28))
+            setBackgroundColor(bg)
+        }
+
+        val brand = TextView(this).apply {
+            text = "STENCIL\nSTUDIO"
+            textSize = 34f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(white)
+        }
+
+        val subtitle = TextView(this).apply {
+            text = "OFFLINE TATTOO STENCIL WORKSPACE"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+        }
+
+        root.addView(brand)
+        root.addView(subtitle)
+        addSpace(root, 42)
+
+        addButton(root, "＋  CREATE NEW STENCIL", true) {
+            openImagePicker()
+        }
+
+        addSpace(root, 10)
+
+        addButton(root, "OPEN CURRENT PROJECT") {
+            if (workingSource != null) {
+                showEditorScreen()
+            } else {
+                message("Create a stencil first")
+            }
+        }
+
+        addSpace(root, 10)
+
+        addButton(root, "SETTINGS") {
+            AlertDialog.Builder(this)
+                .setTitle("Stencil Studio")
+                .setMessage(
+                    "Offline tattoo stencil editor\n" +
+                    "Hand-drawn outline and shading tools\n" +
+                    "Bluetooth thermal printer support"
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        addSpace(root, 40)
+
+        val footer = TextView(this).apply {
+            text = "MADE FOR TATTOO ARTISTS"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+        }
+
+        root.addView(footer)
+        setContentView(root)
+    }
+
+    // ----------------------------------------------------
+    // EDITOR SCREEN
+    // ----------------------------------------------------
+
+    private fun showEditorScreen() {
+        if (workingSource == null) {
+            message("Upload an image first")
+            return
+        }
+
+        screen = "EDITOR"
+
         val scroll = ScrollView(this).apply {
             setFillViewport(true)
             setBackgroundColor(bg)
@@ -92,7 +191,7 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(20), dp(18), dp(28))
+            setPadding(dp(16), dp(16), dp(16), dp(26))
         }
 
         val header = LinearLayout(this).apply {
@@ -100,45 +199,34 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val back = Button(this).apply {
+            text = "‹ BACK"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(white)
+            background = rounded(panel, 10)
+            setOnClickListener { showHomeScreen() }
         }
 
         val heading = TextView(this).apply {
-            text = "STENCIL STUDIO"
-            textSize = 23f
+            text = "PHOTO EDITOR"
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(white)
+            gravity = Gravity.CENTER
         }
 
-        val subtitle = TextView(this).apply {
-            text = "YOUR TATTOO DESIGN WORKSPACE"
-            textSize = 10f
-            setTextColor(muted)
-        }
-
-        brand.addView(heading)
-        brand.addView(subtitle)
-
-        val version = TextView(this).apply {
-            text = "V1.3"
-            textSize = 11f
-            setTextColor(accent)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = rounded(panel, 10)
-        }
-
+        header.addView(back)
         header.addView(
-            brand,
+            heading,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        header.addView(version)
-        root.addView(header)
 
-        addSpace(root, 22)
+        root.addView(header)
+        addSpace(root, 12)
 
         status = TextView(this).apply {
-            text = "Ready to create your stencil"
+            text = "Ready to edit"
             textSize = 12f
             setTextColor(accent)
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -146,17 +234,12 @@ class MainActivity : Activity() {
         }
         root.addView(status)
 
-        addSpace(root, 18)
+        addSpace(root, 12)
 
-        addButton(root, "＋  UPLOAD IMAGE", true) {
-            openImagePicker()
-        }
-
-        addSpace(root, 16)
-        addSectionTitle(root, "DESIGN PREVIEW")
+        // IMAGE PREVIEW
 
         val previewFrame = FrameLayout(this).apply {
-            background = rounded(Color.WHITE, 16)
+            background = rounded(Color.WHITE, 14)
         }
 
         preview = ImageView(this).apply {
@@ -165,11 +248,10 @@ class MainActivity : Activity() {
         }
 
         emptyState = TextView(this).apply {
-            text = "YOUR DESIGN WILL APPEAR HERE\n\nUpload a tattoo image to get started."
-            textSize = 14f
+            text = "YOUR STENCIL PREVIEW"
+            textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(Color.DKGRAY)
-            setPadding(dp(20), dp(20), dp(20), dp(20))
         }
 
         previewFrame.addView(
@@ -183,77 +265,80 @@ class MainActivity : Activity() {
 
         root.addView(
             previewFrame,
-            LinearLayout.LayoutParams(-1, dp(290))
+            LinearLayout.LayoutParams(-1, dp(310))
         )
 
-        addSpace(root, 22)
+        addSpace(root, 16)
 
-        addSectionTitle(root, "STENCIL EFFECTS")
-        addDescription(root, "Choose a stencil style.")
+        // HISTORY CONTROLS
 
-        addButton(root, "CLEAN LINE STENCIL") {
-            currentMode = StencilProcessor.Mode.LINE
-            applySettings()
+        addSectionTitle(root, "EDIT HISTORY")
+
+        val historyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
 
-        addButton(root, "FINE LINE STENCIL") {
-            currentMode = StencilProcessor.Mode.FINE
-            applySettings()
+        addButton(historyRow, "↶ UNDO") {
+            undo()
+        }
+
+        addButton(historyRow, "↷ REDO") {
+            redo()
+        }
+
+        root.addView(historyRow)
+
+        addSpace(root, 16)
+
+        // EFFECTS
+
+        addSectionTitle(root, "STENCIL EFFECTS")
+        addDescription(root, "Choose a style for your tattoo stencil.")
+
+        addButton(root, "CLEAN LINE") {
+            selectEffect(StencilProcessor.Mode.LINE)
+        }
+
+        addButton(root, "FINE LINE") {
+            selectEffect(StencilProcessor.Mode.FINE)
         }
 
         addButton(root, "DOTTED SHADING") {
-            currentMode = StencilProcessor.Mode.DOTS
-            applySettings()
+            selectEffect(StencilProcessor.Mode.DOTS)
         }
 
         addButton(root, "CROSS HATCHING") {
-            currentMode = StencilProcessor.Mode.HATCH
-            applySettings()
+            selectEffect(StencilProcessor.Mode.HATCH)
         }
 
-        addButton(root, "BROKEN LINE SHADING") {
-            currentMode = StencilProcessor.Mode.BROKEN
-            applySettings()
+        addButton(root, "HAND-DRAWN BROKEN SHADING", true) {
+            selectEffect(StencilProcessor.Mode.BROKEN)
         }
 
-        addSpace(root, 18)
+        addSpace(root, 16)
 
-        // ADJUSTMENT SLIDERS
+        // SLIDERS
+
         addSectionTitle(root, "STENCIL ADJUSTMENTS")
         addDescription(
             root,
-            "Change the appearance of your stencil."
+            "Move a slider and release it to update the preview."
         )
 
-        lineSlider = addSlider(
-            root, "Line thickness", 0, 100, 25
-        ) { lineValue = it }
+        lineSlider = addSlider(root, "Line thickness", 25)
+        contrastSlider = addSlider(root, "Contrast", 50)
+        detailSlider = addSlider(root, "Detail strength", 50)
+        shadingSlider = addSlider(root, "Shading intensity", 50)
+        smoothingSlider = addSlider(root, "Line smoothing", 0)
 
-        contrastSlider = addSlider(
-            root, "Contrast", 0, 100, 50
-        ) { contrastValue = it }
+        addSpace(root, 14)
 
-        detailSlider = addSlider(
-            root, "Detail / edge strength", 0, 100, 50
-        ) { detailValue = it }
+        // COLOR
 
-        shadingSlider = addSlider(
-            root, "Shading intensity", 0, 100, 50
-        ) { shadingValue = it }
-
-        smoothingSlider = addSlider(
-            root, "Line smoothing", 0, 100, 0
-        ) { smoothingValue = it }
-
-        addSpace(root, 12)
-
-        // COLOR SELECTOR
         addSectionTitle(root, "STENCIL COLOR")
-        addDescription(root, "Choose your stencil preview color.")
 
         val colors = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
         }
 
         addColorButton(colors, "BLACK", Color.BLACK)
@@ -262,7 +347,7 @@ class MainActivity : Activity() {
 
         root.addView(colors)
 
-        addSpace(root, 12)
+        addSpace(root, 14)
 
         addButton(root, "APPLY ADJUSTMENTS", true) {
             applySettings()
@@ -272,43 +357,33 @@ class MainActivity : Activity() {
             resetAdjustments()
         }
 
-        addSpace(root, 18)
+        addSpace(root, 14)
 
         // IMAGE TOOLS
+
         addSectionTitle(root, "IMAGE TOOLS")
 
         addButton(root, "MIRROR DESIGN") {
-            mirror()
+            transformImage(true)
         }
 
         addButton(root, "ROTATE 90°") {
-            rotateImage()
+            transformImage(false)
         }
 
         addButton(root, "RESET ORIGINAL IMAGE") {
-            result = original
-            currentMode = StencilProcessor.Mode.LINE
-            showImage()
-            message("Original image restored")
+            resetOriginal()
         }
 
-        addSpace(root, 18)
+        addSpace(root, 14)
 
-        // SAVE
-        addSectionTitle(root, "SAVE YOUR DESIGN")
+        // SAVE AND PRINT
+
+        addSectionTitle(root, "SAVE AND PRINT")
 
         addButton(root, "SAVE STENCIL TO GALLERY", true) {
             saveImage()
         }
-
-        addSpace(root, 18)
-
-        // PRINTER
-        addSectionTitle(root, "THERMAL PRINTER")
-        addDescription(
-            root,
-            "Connect your paired Bluetooth tattoo printer."
-        )
 
         addButton(root, "CONNECT BLUETOOTH PRINTER") {
             selectPrinter()
@@ -318,38 +393,126 @@ class MainActivity : Activity() {
             printImage()
         }
 
-        addSpace(root, 24)
+        addSpace(root, 20)
 
         val footer = TextView(this).apply {
-            text = "STENCIL STUDIO • MADE FOR TATTOO ARTISTS"
+            text = "STENCIL STUDIO"
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(muted)
-            setPadding(0, dp(12), 0, dp(12))
         }
 
         root.addView(footer)
 
         scroll.addView(root)
         setContentView(scroll)
+
+        showImage()
+    }
+
+    // ----------------------------------------------------
+    // UI HELPERS
+    // ----------------------------------------------------
+
+    private fun addSpace(parent: LinearLayout, height: Int) {
+        parent.addView(
+            View(this),
+            LinearLayout.LayoutParams(1, dp(height))
+        )
+    }
+
+    private fun addSectionTitle(
+        parent: LinearLayout,
+        text: String
+    ) {
+        val title = TextView(this).apply {
+            this.text = text
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(white)
+        }
+
+        parent.addView(title)
+        addSpace(parent, 5)
+    }
+
+    private fun addDescription(
+        parent: LinearLayout,
+        text: String
+    ) {
+        val description = TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(muted)
+        }
+
+        parent.addView(description)
+        addSpace(parent, 9)
+    }
+
+    private fun addButton(
+        parent: LinearLayout,
+        label: String,
+        primary: Boolean = false,
+        action: () -> Unit
+    ) {
+        val button = Button(this).apply {
+            text = label
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(if (primary) Color.BLACK else white)
+            background = rounded(
+                if (primary) accent else panel,
+                12
+            )
+            setOnClickListener { action() }
+        }
+
+        parent.addView(
+            button,
+            LinearLayout.LayoutParams(-1, dp(52)).apply {
+                bottomMargin = dp(8)
+            }
+        )
+    }
+
+    private fun addButton(
+        parent: LinearLayout,
+        label: String,
+        action: () -> Unit
+    ) {
+        val button = Button(this).apply {
+            text = label
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(white)
+            background = rounded(panel, 10)
+            setOnClickListener { action() }
+        }
+
+        parent.addView(
+            button,
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginEnd = dp(5)
+            }
+        )
     }
 
     private fun addSlider(
         parent: LinearLayout,
         label: String,
-        minValue: Int,
-        maxValue: Int,
-        initial: Int,
-        valueHolder: (TextView) -> Unit
+        initial: Int
     ): SeekBar {
-
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = rounded(panel, 12)
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
         }
 
         val title = TextView(this).apply {
@@ -361,19 +524,16 @@ class MainActivity : Activity() {
         val value = TextView(this).apply {
             text = "$initial%"
             textSize = 12f
-            setTextColor(accent)
             gravity = Gravity.END
+            setTextColor(accent)
         }
 
-        header.addView(
-            title,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(value)
 
         val slider = SeekBar(this).apply {
-            max = maxValue - minValue
-            progress = initial - minValue
+            max = 100
+            progress = initial
             progressTintList =
                 android.content.res.ColorStateList.valueOf(accent)
             thumbTintList =
@@ -386,7 +546,7 @@ class MainActivity : Activity() {
                         progress: Int,
                         fromUser: Boolean
                     ) {
-                        value.text = "${progress + minValue}%"
+                        value.text = "$progress%"
                     }
 
                     override fun onStartTrackingTouch(
@@ -395,25 +555,20 @@ class MainActivity : Activity() {
 
                     override fun onStopTrackingTouch(
                         seekBar: SeekBar?
-                    ) {}
+                    ) {
+                        applySettings()
+                    }
                 }
             )
         }
 
-        valueHolder(value)
-
         container.addView(header)
         container.addView(slider)
-
-        container.setPadding(
-            dp(12), dp(8), dp(12), dp(8)
-        )
-        container.background = rounded(panel, 12)
 
         parent.addView(
             container,
             LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(8)
+                bottomMargin = dp(7)
             }
         )
 
@@ -434,70 +589,90 @@ class MainActivity : Activity() {
 
             setOnClickListener {
                 selectedColor = color
-                message("$label stencil color selected")
+                applySettings()
+                message("$label selected")
             }
         }
 
         parent.addView(
             button,
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 marginEnd = dp(5)
             }
         )
     }
 
+    // ----------------------------------------------------
+    // EFFECTS AND PROCESSING
+    // ----------------------------------------------------
+
+    private fun selectEffect(mode: StencilProcessor.Mode) {
+        currentMode = mode
+        applySettings()
+    }
+
     private fun getSettings(): StencilProcessor.Settings {
         return StencilProcessor.Settings(
-            lineThickness =
-                0.5f + lineSlider.progress / 100f * 5.5f,
-
-            contrast =
-                0.5f + contrastSlider.progress / 100f * 1.5f,
-
-            sharpness =
-                0.5f + detailSlider.progress / 100f * 1.5f,
-
-            shadingIntensity =
-                shadingSlider.progress / 100f * 2f,
-
+            lineThickness = 0.5f + lineSlider.progress / 100f * 5.5f,
+            contrast = 0.5f + contrastSlider.progress / 100f * 1.5f,
+            sharpness = 0.5f + detailSlider.progress / 100f * 1.5f,
+            shadingIntensity = shadingSlider.progress / 100f * 2f,
             lineColor = selectedColor,
-
-            smoothing =
-                smoothingSlider.progress / 100f
+            smoothing = smoothingSlider.progress / 100f
         )
     }
 
     private fun applySettings() {
-        val source = original ?: run {
+        val source = workingSource ?: run {
             message("Upload an image first")
             return
         }
 
+        if (processing) {
+            processingVersion++
+        }
+
+        processing = true
+        val version = ++processingVersion
+        val sourceCopy = source.copy(Bitmap.Config.ARGB_8888, false)
         val settings = getSettings()
         val mode = currentMode
 
-        status.text = "Processing stencil..."
+        status.text = "Drawing stencil..."
 
         executor.execute {
             try {
                 val processed = StencilProcessor.process(
-                    source,
+                    sourceCopy,
                     mode,
                     settings
                 )
 
                 runOnUiThread {
-                    result = processed
-                    showImage()
-                    message("Stencil adjustments applied")
+                    if (version == processingVersion) {
+                        result = processed
+                        processing = false
+                        commitHistory()
+                        showImage()
+                        status.text = "Stencil updated"
+                    }
                 }
             } catch (e: Exception) {
-                message("Processing failed: ${e.message}")
+                runOnUiThread {
+                    if (version == processingVersion) {
+                        processing = false
+                        message("Processing failed: ${e.message}")
+                    }
+                }
+            } finally {
+                sourceCopy.recycle()
             }
         }
     }
 
     private fun resetAdjustments() {
+        if (screen != "EDITOR") return
+
         lineSlider.progress = 25
         contrastSlider.progress = 50
         detailSlider.progress = 50
@@ -506,79 +681,90 @@ class MainActivity : Activity() {
 
         selectedColor = Color.BLACK
         currentMode = StencilProcessor.Mode.LINE
-
         applySettings()
     }
 
-    private fun addSpace(
-        parent: LinearLayout,
-        height: Int
-    ) {
-        val space = View(this)
-        parent.addView(
-            space,
-            LinearLayout.LayoutParams(1, dp(height))
+    // ----------------------------------------------------
+    // UNDO / REDO
+    // ----------------------------------------------------
+
+    private fun captureState(): EditState? {
+        val source = workingSource ?: return null
+        val image = result ?: return null
+
+        return EditState(
+            source = source.copy(Bitmap.Config.ARGB_8888, false),
+            result = image.copy(Bitmap.Config.ARGB_8888, false),
+            mode = currentMode,
+            line = lineSlider.progress,
+            contrast = contrastSlider.progress,
+            detail = detailSlider.progress,
+            shading = shadingSlider.progress,
+            smoothing = smoothingSlider.progress,
+            color = selectedColor
         )
     }
 
-    private fun addSectionTitle(
-        parent: LinearLayout,
-        text: String
-    ) {
-        val title = TextView(this).apply {
-            this.text = text
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(white)
+    private fun commitHistory() {
+        val state = captureState() ?: return
+
+        while (history.size > historyIndex + 1) {
+            history.removeAt(history.lastIndex)
         }
 
-        parent.addView(title)
-        addSpace(parent, 5)
+        history.add(state)
+        historyIndex = history.lastIndex
+
+        while (history.size > maxHistory) {
+            history.removeAt(0)
+            historyIndex--
+        }
     }
 
-    private fun addDescription(
-        parent: LinearLayout,
-        text: String
-    ) {
-        val description = TextView(this).apply {
-            this.text = text
-            textSize = 12f
-            setTextColor(muted)
+    private fun restoreState(state: EditState) {
+        processingVersion++
+        processing = false
+
+        workingSource = state.source.copy(Bitmap.Config.ARGB_8888, false)
+        result = state.result.copy(Bitmap.Config.ARGB_8888, false)
+        currentMode = state.mode
+        selectedColor = state.color
+
+        lineSlider.progress = state.line
+        contrastSlider.progress = state.contrast
+        detailSlider.progress = state.detail
+        shadingSlider.progress = state.shading
+        smoothingSlider.progress = state.smoothing
+
+        showImage()
+        status.text = "History restored"
+    }
+
+    private fun undo() {
+        if (historyIndex <= 0) {
+            message("Nothing to undo")
+            return
         }
 
-        parent.addView(description)
-        addSpace(parent, 10)
+        historyIndex--
+        restoreState(history[historyIndex])
+        message("Undo")
     }
 
-    private fun addButton(
-        parent: LinearLayout,
-        label: String,
-        primary: Boolean = false,
-        action: () -> Unit
-    ) {
-        val button = Button(this).apply {
-            text = label
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            isAllCaps = false
-            setTextColor(if (primary) Color.BLACK else white)
-
-            background = rounded(
-                if (primary) accent else panel,
-                12
-            )
-
-            setPadding(dp(12), 0, dp(12), 0)
-            setOnClickListener { action() }
+    private fun redo() {
+        if (historyIndex >= history.lastIndex) {
+            message("Nothing to redo")
+            return
         }
 
-        parent.addView(
-            button,
-            LinearLayout.LayoutParams(-1, dp(54)).apply {
-                bottomMargin = dp(9)
-            }
-        )
+        historyIndex++
+        restoreState(history[historyIndex])
+        message("Redo")
     }
+
+    // ----------------------------------------------------
+    // IMAGE LOADING AND TOOLS
+    // ----------------------------------------------------
 
     private fun openImagePicker() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -588,7 +774,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, PICK_IMAGE)
         } catch (e: Exception) {
-            message("Unable to open image gallery")
+            message("Unable to open gallery")
         }
     }
 
@@ -611,9 +797,17 @@ class MainActivity : Activity() {
 
                     runOnUiThread {
                         original = bitmap
+                        workingSource = bitmap
                         result = bitmap
-                        showImage()
-                        message("Image loaded successfully")
+                        currentMode = StencilProcessor.Mode.LINE
+                        selectedColor = Color.BLACK
+
+                        history.clear()
+                        historyIndex = -1
+
+                        showEditorScreen()
+                        commitHistory()
+                        message("Image loaded")
                     }
                 } catch (e: Exception) {
                     message("Unable to load image: ${e.message}")
@@ -622,57 +816,53 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun mirror() {
-        val source = result ?: run {
-            message("Upload an image first")
-            return
-        }
+    private fun transformImage(mirror: Boolean) {
+        val source = workingSource ?: return
 
         val matrix = Matrix().apply {
-            setScale(-1f, 1f)
+            if (mirror) {
+                setScale(-1f, 1f)
+            } else {
+                postRotate(90f)
+            }
         }
 
-        result = Bitmap.createBitmap(
-            source, 0, 0,
-            source.width, source.height,
-            matrix, true
+        workingSource = Bitmap.createBitmap(
+            source, 0, 0, source.width, source.height, matrix, true
         )
 
-        showImage()
-        message("Design mirrored")
+        applySettings()
     }
 
-    private fun rotateImage() {
-        val source = result ?: run {
-            message("Upload an image first")
-            return
-        }
+    private fun resetOriginal() {
+        val source = original ?: return
 
-        val matrix = Matrix().apply {
-            postRotate(90f)
-        }
+        workingSource = source
+        currentMode = StencilProcessor.Mode.LINE
+        selectedColor = Color.BLACK
 
-        result = Bitmap.createBitmap(
-            source, 0, 0,
-            source.width, source.height,
-            matrix, true
-        )
+        lineSlider.progress = 25
+        contrastSlider.progress = 50
+        detailSlider.progress = 50
+        shadingSlider.progress = 50
+        smoothingSlider.progress = 0
 
-        showImage()
-        message("Image rotated")
+        applySettings()
     }
 
     private fun showImage() {
-        runOnUiThread {
-            preview.setImageBitmap(result)
-            emptyState.visibility =
-                if (result == null) View.VISIBLE else View.GONE
-        }
+        val image = result
+        preview.setImageBitmap(image)
+        emptyState.visibility =
+            if (image == null) View.VISIBLE else View.GONE
     }
 
     private fun message(text: String) {
         runOnUiThread {
-            status.text = text
+            if (screen == "EDITOR" && ::status.isInitialized) {
+                status.text = text
+            }
+
             Toast.makeText(
                 this,
                 text,
@@ -680,6 +870,10 @@ class MainActivity : Activity() {
             ).show()
         }
     }
+
+    // ----------------------------------------------------
+    // SAVE IMAGE
+    // ----------------------------------------------------
 
     private fun saveImage() {
         val bitmap = result ?: run {
@@ -709,27 +903,21 @@ class MainActivity : Activity() {
             val uri = contentResolver.insert(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 values
-            )
-
-            if (uri == null) {
-                message("Unable to save image")
-                return
-            }
+            ) ?: throw Exception("Unable to create gallery file")
 
             contentResolver.openOutputStream(uri)?.use {
-                bitmap.compress(
-                    Bitmap.CompressFormat.PNG,
-                    100,
-                    it
-                )
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
 
             message("Stencil saved to gallery")
-
         } catch (e: Exception) {
             message("Save failed: ${e.message}")
         }
     }
+
+    // ----------------------------------------------------
+    // BLUETOOTH PRINTER
+    // ----------------------------------------------------
 
     private fun bluetoothPermissionGranted(): Boolean {
         return Build.VERSION.SDK_INT < 31 ||
@@ -787,7 +975,6 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
-
         } catch (e: SecurityException) {
             message("Bluetooth permission required")
         }
@@ -815,10 +1002,7 @@ class MainActivity : Activity() {
             var socket: BluetoothSocket? = null
 
             try {
-                socket = device.createRfcommSocketToServiceRecord(
-                    sppUUID
-                )
-
+                socket = device.createRfcommSocketToServiceRecord(sppUUID)
                 socket.connect()
 
                 val data = EscPosPrinter.createRaster(bitmap)
@@ -831,12 +1015,10 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     message("Print data sent successfully")
                 }
-
             } catch (e: Exception) {
                 runOnUiThread {
                     message("Print failed: ${e.message}")
                 }
-
             } finally {
                 try {
                     socket?.close()
@@ -847,6 +1029,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        processingVersion++
         executor.shutdown()
         super.onDestroy()
     }
