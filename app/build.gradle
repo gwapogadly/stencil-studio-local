@@ -12,8 +12,12 @@ android {
         applicationId 'com.gadlyworks.stencilstudio'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
+    }
+
+    androidResources {
+        noCompress += ['tflite']
     }
 
     compileOptions {
