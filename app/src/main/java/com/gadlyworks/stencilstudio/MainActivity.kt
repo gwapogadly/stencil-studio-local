@@ -142,6 +142,11 @@ class MainActivity : Activity() {
             } else {
                 message("Create a stencil first")
             }
+       addButton(root, "AI STUDIO", true) {
+            startActivity(
+            Intent(this, AIStudioActivity::class.java)
+        )
+         }     
         }
 
         addSpace(root, 10)
