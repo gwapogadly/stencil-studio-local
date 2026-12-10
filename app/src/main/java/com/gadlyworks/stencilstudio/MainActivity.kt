@@ -1,6 +1,7 @@
 
 package com.gadlyworks.stencilstudio
 
+import android.content.Intent
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -37,23 +38,32 @@ class MainActivity : Activity() {
     private val sppUUID: UUID =
         UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
-    private val imagePicker =
-        registerForActivityResult(
-            android.app.ActivityResultContracts.GetContent()
-        ) { uri ->
-            uri?.let {
-                try {
-                    contentResolver.openInputStream(it)?.use { stream ->
-                        original = BitmapFactory.decodeStream(stream)
-                    }
-                    result = original
-                    showImage()
-                    message("Photo loaded")
-                } catch (e: Exception) {
-                    message("Unable to load photo")
-                }
+    private val PICK_IMAGE = 1
+
+override fun onActivityResult(
+    requestCode: Int,
+    resultCode: Int,
+    data: Intent?
+) {
+    super.onActivityResult(requestCode, resultCode, data)
+
+    if (requestCode == PICK_IMAGE && resultCode == RESULT_OK) {
+        val uri = data?.data ?: return
+
+        try {
+            contentResolver.openInputStream(uri)?.use {
+                original = BitmapFactory.decodeStream(it)
             }
+
+            result = original
+            showImage()
+            message("Photo loaded")
+
+        } catch (e: Exception) {
+            message("Unable to load photo")
         }
+    }
+}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,7 +108,10 @@ class MainActivity : Activity() {
         )
 
         addButton(root, "UPLOAD PHOTO") {
-            imagePicker.launch("image/*")
+    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        type = "image/*"
+    }
+    startActivityForResult(intent, PICK_IMAGE)
         }
 
         addButton(root, "CLEAN LINE STENCIL") {
