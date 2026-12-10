@@ -1,0 +1,17 @@
+
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.gadlyworks.stencilstudio'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.gadlyworks.stencilstudio'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+}
