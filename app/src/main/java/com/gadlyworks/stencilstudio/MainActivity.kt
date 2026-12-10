@@ -278,12 +278,12 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        addButton(historyRow, "↶ UNDO") {
-            undo()
+        addCompactButton(historyRow, "↶ UNDO") {
+        undo()
         }
 
-        addButton(historyRow, "↷ REDO") {
-            redo()
+        addCompactButton(historyRow, "↷ REDO") {
+        redo()
         }
 
         root.addView(historyRow)
@@ -477,10 +477,10 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun addButton(
-        parent: LinearLayout,
-        label: String,
-        action: () -> Unit
+    private fun addCompactButton(
+    parent: LinearLayout,
+    label: String,
+    action: () -> Unit
     ) {
         val button = Button(this).apply {
             text = label
