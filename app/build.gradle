@@ -17,7 +17,7 @@ android {
     }
 
     androidResources {
-        noCompress += ['tflite']
+        noCompress += ['tflite', 'onnx']
     }
 
     compileOptions {
@@ -31,5 +31,9 @@ android {
 }
 
 dependencies {
+    // Keep existing LiteRT dependency
     implementation 'com.google.ai.edge.litert:litert:1.4.2'
+
+    // MobileSAM ONNX inference for Android
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
 }
